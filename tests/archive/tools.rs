@@ -217,3 +217,23 @@ db_test!(sql_cannot_read_the_session, |f| {
         .await
         .unwrap();
 });
+
+db_test!(
+    status_says_when_the_sync_has_stopped_and_how_old_the_session_is,
+    |f| {
+        sqlx::query(
+        "INSERT INTO account (id, session_renewed_at, last_auth_error, last_auth_error_at, updated_at) \
+         VALUES ('owner', now() - interval '80 hours', 'session rejected (status 100)', now(), now())",
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+        let out = tools::status(&f.pool).await.unwrap();
+        assert!(
+            out.contains("SYNC STOPPED for owner: session rejected (status 100)"),
+            "{out}"
+        );
+        assert!(out.contains("(80 h ago)"), "{out}");
+        assert!(out.contains("re-login is overdue"), "{out}");
+    }
+);

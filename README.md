@@ -37,4 +37,8 @@ code, so the ingester re-authenticates itself from then on (via `auth?action=log
    `WITHINGS_SESSION_FROM=/path/to/session.json`. It is written to `ingest_session` and the
    database wins from then on; remove the env var and file afterwards.
 
+A session lasts 4 days and the ingester logs in again after 3. If Withings refuses the
+login, the old session keeps the sync running for its last day and the MCP `status` tool
+shows the session's age and the error, so there is time to re-seed before data stops.
+
 To replace dead device credentials, delete the `ingest_session` row and seed again.

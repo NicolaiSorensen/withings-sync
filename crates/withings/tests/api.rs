@@ -26,7 +26,7 @@ async fn serve() -> String {
     async fn handle(req: Request) -> Json<Value> {
         let path = req.uri().path().to_owned();
         let body = if path.ends_with("/auth") {
-            // Silent login mints a fresh sessionid (the new token) and a rotated provider token.
+            // Silent login mints a fresh sessionid (the new token) and hands back a provider token.
             json!({"status": 0, "body": {"sessionid": "NEW-TOKEN", "providertoken": "NEW-PROVIDER", "is_secure": true}})
         } else if path.ends_with("/measure") {
             json!({"status": 0, "body": {
@@ -66,13 +66,13 @@ async fn a_request_outside_the_allow_list_is_refused_before_sending() {
 }
 
 #[tokio::test]
-async fn login_mints_a_fresh_token_and_keeps_the_rotated_provider_token() {
+async fn login_mints_a_fresh_token_and_keeps_the_sign_in_provider_token() {
     let base = serve().await;
     let client = Client::with_base(base);
     let fresh = client.login(&session()).await.unwrap();
     assert_eq!(fresh.token, "NEW-TOKEN");
-    // The rotated provider token is kept; the device credentials carry over.
-    assert_eq!(fresh.providertoken, "NEW-PROVIDER");
+    // The response's provider token cannot log in again; the sign-in's one is kept.
+    assert_eq!(fresh.providertoken, "SECRET-PROVIDER");
     assert_eq!(fresh.auth_token, "SECRET-AUTH");
     assert_eq!(fresh.owner_userid, Some(7));
 }

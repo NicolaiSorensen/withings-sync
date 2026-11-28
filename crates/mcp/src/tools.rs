@@ -51,7 +51,8 @@ fn clamp(limit: Option<i64>, default: i64, ceiling: i64) -> i64 {
 pub async fn status(pool: &PgPool) -> R {
     let loops = sync::status(pool).await?;
     let people = people::list(pool).await?;
-    Ok(render::status(&loops, &people))
+    let auth = sync::auth_status(pool).await?;
+    Ok(render::status(&loops, &people, &auth, Utc::now()))
 }
 
 pub async fn people_tool(pool: &PgPool) -> R {

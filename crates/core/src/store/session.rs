@@ -21,6 +21,13 @@ pub async fn save(conn: &mut PgConnection, account: &str, session: &Value) -> sq
     )
     .bind(account)
     .bind(session)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO account (id, session_renewed_at, updated_at) VALUES ($1, now(), now()) \
+         ON CONFLICT (id) DO UPDATE SET session_renewed_at = now(), updated_at = now()",
+    )
+    .bind(account)
     .execute(conn)
     .await?;
     Ok(())

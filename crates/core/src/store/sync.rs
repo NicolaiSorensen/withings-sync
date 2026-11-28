@@ -41,6 +41,42 @@ pub async fn record_auth_error(pool: &PgPool, account: &str, error: &str) -> sql
     Ok(())
 }
 
+/// The ingester logs in again once the session is this old; Withings grants 96 hours, so
+/// a failed re-login leaves a day to notice before the archive stops.
+pub const RELOGIN_AFTER_HOURS: i64 = 72;
+/// How long a session lasts: the `duration` the login asks for.
+pub const SESSION_HOURS: i64 = 96;
+
+/// When the account's current session was minted, if it ever was.
+pub async fn session_renewed_at(
+    pool: &PgPool,
+    account: &str,
+) -> sqlx::Result<Option<DateTime<Utc>>> {
+    Ok(
+        sqlx::query_scalar("SELECT session_renewed_at FROM account WHERE id = $1")
+            .bind(account)
+            .fetch_optional(pool)
+            .await?
+            .flatten(),
+    )
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct AuthRow {
+    pub id: String,
+    pub session_renewed_at: Option<DateTime<Utc>>,
+    pub last_auth_error: Option<String>,
+    pub last_auth_error_at: Option<DateTime<Utc>>,
+}
+
+pub async fn auth_status(pool: &PgPool) -> sqlx::Result<Vec<AuthRow>> {
+    sqlx::query_as(
+        "SELECT id, session_renewed_at, last_auth_error, last_auth_error_at FROM account ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn clear_auth_error(pool: &PgPool, account: &str) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE account SET last_auth_error = NULL, last_auth_error_at = NULL, updated_at = now() \

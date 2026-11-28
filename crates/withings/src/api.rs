@@ -1,8 +1,8 @@
 //! The Withings private-API client. Every request goes through one function that refuses
 //! anything not in [`ALLOWED`]: the read-only guarantee is a code fact, not a promise.
 //!
-//! Auth is a `Session-Id` header carrying the short-lived token; `refresh` re-mints it
-//! from the persistent `sessionid`. The client never logs in — that is a human's job.
+//! Auth is a `Session-Id` header carrying the short-lived token; `login` re-mints it
+//! from the stored device credentials. The first sign-in is a human's job.
 
 use serde_json::Value;
 
@@ -171,15 +171,11 @@ impl Client {
             .and_then(Value::as_str)
             .ok_or_else(|| ClientError::Shape("login returned no sessionid".to_owned()))?
             .to_owned();
-        // The provider token can rotate on login; keep the latest so the next login works.
-        let providertoken = body
-            .get("providertoken")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .unwrap_or_else(|| s.providertoken.clone());
+        // The response carries a new providertoken every time, but it does not log in: the
+        // next login with it is rejected (status 100). The sign-in's own one keeps working.
         Ok(Session {
             token,
-            providertoken,
+            providertoken: s.providertoken.clone(),
             auth_token: s.auth_token.clone(),
             device_token: s.device_token.clone(),
             uuid: s.uuid.clone(),

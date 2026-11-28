@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct Session {
     /// Device credential: the account/device auth token (from the interactive sign-in).
     pub auth_token: String,
-    /// Device credential: the provider token. May rotate on login; persist the latest.
+    /// Device credential: the provider token from the sign-in. Never replaced.
     pub providertoken: String,
     /// Device credential: the device token (the sign-in's `token` field).
     pub device_token: String,

@@ -166,6 +166,63 @@ db_test!(a_rejected_session_is_a_rejection_not_a_crash, |f| {
     assert!(matches!(err, RunError::Rejected(401)), "{err:?}");
 });
 
+async fn session_minted_hours_ago(pool: &sqlx::PgPool, hours: i32) {
+    sqlx::query(
+        "INSERT INTO account (id, session_renewed_at, updated_at) \
+         VALUES ('owner', now() - make_interval(hours => $1), now())",
+    )
+    .bind(hours)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+db_test!(an_old_session_is_renewed_while_it_still_works, |f| {
+    session_minted_hours_ago(&f.pool, 73).await;
+    let mut runner = Runner::new(
+        f.pool.clone(),
+        "owner".into(),
+        500,
+        Fake::default(),
+        seed_session(),
+    );
+    runner.pass().await.unwrap();
+    assert_eq!(runner.session().token, "t1");
+    let fresh: bool = sqlx::query_scalar(
+        "SELECT session_renewed_at > now() - interval '1 minute' FROM account WHERE id = 'owner'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(fresh, "saving the new session records when it was minted");
+});
+
+db_test!(a_refused_renewal_keeps_the_working_session, |f| {
+    session_minted_hours_ago(&f.pool, 73).await;
+    let fake = Fake {
+        login_rejects: true,
+        groups: vec![
+            json!({"grpid": 3, "date": 1710000000, "measures": [{"value": 70, "type": 1, "unit": 0}]}),
+        ],
+        ..Default::default()
+    };
+    let mut runner = Runner::new(f.pool.clone(), "owner".into(), 500, fake, seed_session());
+    runner.pass().await.unwrap();
+    assert_eq!(runner.session().token, "t0");
+});
+
+db_test!(a_refused_renewal_of_a_dead_session_is_a_rejection, |f| {
+    session_minted_hours_ago(&f.pool, 97).await;
+    let fake = Fake {
+        token_expired: true,
+        login_rejects: true,
+        ..Default::default()
+    };
+    let mut runner = Runner::new(f.pool.clone(), "owner".into(), 500, fake, seed_session());
+    let err = runner.pass().await.unwrap_err();
+    assert!(matches!(err, RunError::Rejected(401)), "{err:?}");
+});
+
 db_test!(a_deleted_group_is_marked_deleted, |f| {
     let fake = Fake {
         groups: vec![json!({"grpid": 2, "date": 1710000000, "measures": [], "deleted": 1})],

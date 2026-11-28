@@ -37,6 +37,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0004_raw_signal_labels.sql",
         include_str!("../../../db-migrations/pg/0004_raw_signal_labels.sql"),
     ),
+    (
+        "0005_session_renewed_at.sql",
+        include_str!("../../../db-migrations/pg/0005_session_renewed_at.sql"),
+    ),
 ];
 
 const SCHEMA_MIGRATION_DDL: &str = "

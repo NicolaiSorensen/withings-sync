@@ -2,7 +2,7 @@
 //! request), syncs every profile's measurements from the watermark forward, and records
 //! the scores. Backfill walks the whole history once under a daily request budget.
 //!
-//! The client never logs in. A rejected session is a `RunError::Rejected` the caller
+//! A login Withings refuses is a `RunError::Rejected` the caller
 //! records and waits on; the loop never exits on it.
 
 use serde_json::{Value, json};
@@ -72,21 +72,46 @@ impl<S: Source> Runner<S> {
         &self.session
     }
 
-    /// Make sure the session's token is usable, refreshing only when Withings rejects it.
+    /// Make sure the session's token is usable.
     ///
-    /// The stored token is tried first with a cheap call. A still-valid token is left
-    /// alone — re-auth mints a brand-new session, so there is no point doing it while the token
-    /// still works. When the token is rejected, the re-authed session is persisted **before** any further request, so a
-    /// crash right after the refresh still finds the new token saved.
+    /// A session younger than [`sync::RELOGIN_AFTER_HOURS`] is probed with a cheap call and
+    /// used as is. An older one is renewed by a silent login while it still works, so a
+    /// login Withings refuses leaves the old token running for the rest of its life and
+    /// the status tool time to show it. A new session is persisted **before** any further
+    /// request, so a crash right after the login still finds it saved.
     async fn authenticate(&mut self) -> Result<(), RunError> {
-        match self.source.account(&self.session).await {
-            Ok(_) => Ok(()),
-            Err(ClientError::Rejected(_)) => {
-                let rotated = self.source.login(&self.session).await?;
+        let renewed = sync::session_renewed_at(&self.pool, &self.account).await?;
+        let due = renewed.is_some_and(|at| {
+            chrono::Utc::now() - at >= chrono::Duration::hours(sync::RELOGIN_AFTER_HOURS)
+        });
+        if !due {
+            match self.source.account(&self.session).await {
+                Ok(_) => return Ok(()),
+                Err(ClientError::Rejected(code)) => {
+                    tracing::warn!(code, "the session token was rejected; logging in")
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        match self.source.login(&self.session).await {
+            Ok(fresh) => {
                 let mut conn = self.pool.acquire().await?;
-                session_store::save(&mut conn, &self.account, &json!(rotated)).await?;
-                self.session = rotated;
+                session_store::save(&mut conn, &self.account, &json!(fresh)).await?;
+                self.session = fresh;
+                tracing::info!("logged in; new session saved");
                 Ok(())
+            }
+            Err(ClientError::Rejected(code)) if due => {
+                tracing::error!(
+                    code,
+                    "the login was rejected; staying on the current session until it expires"
+                );
+                self.source.account(&self.session).await?;
+                Ok(())
+            }
+            Err(ClientError::Rejected(code)) => {
+                tracing::error!(code, "the login was rejected");
+                Err(RunError::Rejected(code))
             }
             Err(e) => Err(e.into()),
         }

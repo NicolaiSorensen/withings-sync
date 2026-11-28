@@ -1,12 +1,13 @@
 //! Rendering: takes rows, does not fetch them. Turns store rows into the text a tool
 //! returns.
 
+use chrono::{DateTime, Duration, Utc};
 use withings_core::models::Bucket;
 use withings_core::store::ecg::EcgRow;
 use withings_core::store::measures::{MeasureRow, TrendRow};
 use withings_core::store::people::PersonRow;
 use withings_core::store::sql::SqlResult;
-use withings_core::store::sync::StatusRow;
+use withings_core::store::sync::{AuthRow, RELOGIN_AFTER_HOURS, SESSION_HOURS, StatusRow};
 
 fn type_label(code: i32, name: Option<&str>) -> String {
     match name {
@@ -26,8 +27,40 @@ fn trimmed(value: f64) -> String {
     }
 }
 
-pub fn status(loops: &[StatusRow], people: &[PersonRow]) -> String {
+pub fn status(
+    loops: &[StatusRow],
+    people: &[PersonRow],
+    auth: &[AuthRow],
+    now: DateTime<Utc>,
+) -> String {
     let mut out = String::from("Withings archive status\n");
+    for a in auth {
+        if let (Some(err), Some(at)) = (&a.last_auth_error, a.last_auth_error_at) {
+            out.push_str(&format!(
+                "  SYNC STOPPED for {}: {err} (last tried {}); a fresh seed is needed\n",
+                a.id,
+                at.to_rfc3339()
+            ));
+        }
+        match a.session_renewed_at {
+            Some(at) => {
+                let age = (now - at).num_hours();
+                out.push_str(&format!(
+                    "  session {}: renewed {} ({age} h ago), expires {}\n",
+                    a.id,
+                    at.to_rfc3339(),
+                    (at + Duration::hours(SESSION_HOURS)).to_rfc3339()
+                ));
+                if age > RELOGIN_AFTER_HOURS {
+                    out.push_str(
+                        "  WARNING: the re-login is overdue, so Withings is refusing it; \
+                         the sync stops when the session expires unless it is re-seeded\n",
+                    );
+                }
+            }
+            None => out.push_str(&format!("  session {}: never renewed\n", a.id)),
+        }
+    }
     if loops.is_empty() {
         out.push_str("  no sync has run yet\n");
     }
