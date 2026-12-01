@@ -1,7 +1,7 @@
 //! Store tests: group upsert with revisions and deletion, the budget's UTC-day reset,
 //! local-time trend bucketing, and the owner default.
 
-use chrono::{TimeZone, Utc};
+use chrono::{NaiveDate, TimeZone, Utc};
 use serde_json::json;
 use withings_core::models::{Bucket, GroupChange, Measure, MeasureGroup, Person};
 use withings_core::store::{measures, people, sync};
@@ -136,11 +136,8 @@ db_test!(trend_buckets_by_local_day, |f| {
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
-    // The bucket start is 2026-03-02 00:00 Warsaw = 2026-03-01 23:00 UTC.
-    assert_eq!(
-        rows[0].bucket,
-        Utc.with_ymd_and_hms(2026, 3, 1, 23, 0, 0).unwrap()
-    );
+    // Labelled by its local date, not by the UTC instant it starts at (the 1st, 23:00).
+    assert_eq!(rows[0].bucket, NaiveDate::from_ymd_opt(2026, 3, 2).unwrap());
     assert_eq!(rows[0].count, 1);
 });
 

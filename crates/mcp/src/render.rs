@@ -169,7 +169,7 @@ pub fn trend(type_: &str, bucket: Bucket, rows: &[TrendRow]) -> String {
     for r in rows {
         out.push_str(&format!(
             "  {}: avg {} (min {}, max {}, n={})\n",
-            r.bucket.date_naive(),
+            r.bucket,
             trimmed(r.avg),
             trimmed(r.min),
             trimmed(r.max),

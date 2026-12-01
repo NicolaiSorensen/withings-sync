@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::AssertSqlSafe;
 use sqlx::{PgConnection, Row, postgres::PgPool};
 
@@ -148,10 +148,10 @@ pub async fn series(
     .await
 }
 
-/// One trend bucket.
+/// One trend bucket, labelled by the local date it starts on.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct TrendRow {
-    pub bucket: DateTime<Utc>,
+    pub bucket: NaiveDate,
     pub min: f64,
     pub avg: f64,
     pub max: f64,
@@ -172,7 +172,7 @@ pub async fn trend(
     // `bucket.trunc()` and `tz` are not caller input: the field name is one of three
     // constants and the timezone is the server's own setting.
     let sql = format!(
-        "SELECT date_trunc('{trunc}', v.ts AT TIME ZONE $1) AT TIME ZONE $1 AS bucket, \
+        "SELECT date_trunc('{trunc}', v.ts AT TIME ZONE $1)::date AS bucket, \
             min(v.value)::double precision AS min, avg(v.value)::double precision AS avg, max(v.value)::double precision AS max, count(*) AS count \
          FROM measure_value v \
          WHERE v.person_id = COALESCE($2, (SELECT id FROM person WHERE is_owner ORDER BY id LIMIT 1)) \
