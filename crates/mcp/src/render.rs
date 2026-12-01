@@ -148,9 +148,14 @@ pub fn measurements(rows: &[MeasureRow]) -> String {
             current = Some(r.grpid);
         }
         out.push_str(&format!(
-            "  {}: {}\n",
+            "  {}: {}{}\n",
             type_label(r.type_code, r.type_name.as_deref()),
-            trimmed(r.value)
+            trimmed(r.value),
+            if r.wrong_profile {
+                " (wrong: computed under an incorrect profile)"
+            } else {
+                ""
+            }
         ));
     }
     out.trim_start().to_owned()

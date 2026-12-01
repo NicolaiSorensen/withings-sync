@@ -39,6 +39,10 @@ what has already been archived, and nothing here can change anything on the acco
 Values are stored in their real units (weight in kg, ratios in %, heart rate in bpm) and
 timestamps are ISO 8601. Each weigh-in is a group of measured values; a value is named
 when its type code is known, else shown as `type <code>`.
+Body composition (fat, lean and muscle mass, water, bone, BMR, metabolic age) is computed
+from the profile, not measured. Values computed under a wrong profile are flagged
+`wrong_profile`: `measurements` labels them and `trend` leaves them out. Weight is measured
+and never affected.
 
 Every profile on the account is archived. `person` is a profile's userid, from `people`;
 omit it and tools answer for the owner's own profile. A weigh-in the scale could not
@@ -159,7 +163,8 @@ impl WithingsMcp {
                        muscle_mass, hydration, bone_mass, visceral_fat, heart_pulse, ...) or numeric \
                        code; omit for every value. `after`/`before` (ISO 8601 or a Unix epoch) \
                        narrow the range. Deleted weigh-ins are hidden unless `include_deleted`. \
-                       Values are already in their real units (kg, %, bpm).",
+                       Values are already in their real units (kg, %, bpm). Body-composition \
+                       values computed under a wrong profile (e.g. the wrong sex) are labelled wrong.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn measurements(
@@ -185,7 +190,8 @@ impl WithingsMcp {
         description = "One measure type over time, aggregated per day, week or month (default \
                        week): average, min, max and count per bucket, bucketed in the archive's \
                        local timezone. `type` is a name or numeric code; `person` defaults to the \
-                       owner. This is the tool for \"how has my weight changed\".",
+                       owner. This is the tool for \"how has my weight changed\". Body-composition \
+                       values computed under a wrong profile are left out.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn trend(
@@ -224,7 +230,8 @@ impl WithingsMcp {
         name = "sql",
         description = "Run a read-only SELECT over the archive when the other tools do not fit. \
                        Tables: person, measure_group, measure, measure_value (view: scaled value \
-                       plus type_name), measure_type, indicator_score, trajectory, sync_state. The \
+                       plus type_name and wrong_profile), measure_type, profile_error, \
+                       indicator_score, trajectory, sync_state. The \
                        query runs READ ONLY with a 10s timeout and a 500-row cap; writes and the \
                        session table are refused.",
         annotations(read_only_hint = true, open_world_hint = false)

@@ -237,3 +237,39 @@ db_test!(
         assert!(out.contains("re-login is overdue"), "{out}");
     }
 );
+
+db_test!(
+    composition_under_a_wrong_profile_is_labelled_and_kept_out_of_trends,
+    |f| {
+        owner_with_weighin(&f.pool, 1, 226, 1750, 0).await;
+        owner_with_weighin(&f.pool, 2, 1, 7900, -2).await;
+        sqlx::query("INSERT INTO profile_error VALUES (1, '2026-03-02T00:00:00Z', 'test')")
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        let out = tools::measurements(&f.pool, None, None, None, &[], false, None)
+            .await
+            .unwrap();
+        assert!(out.contains("basal_metabolic_rate: 1750 (wrong"), "{out}");
+        assert!(
+            out.contains("weight: 79\n"),
+            "weight is measured, never flagged: {out}"
+        );
+        let bmr = tools::trend(
+            &f.pool,
+            "basal_metabolic_rate",
+            None,
+            None,
+            None,
+            Some("day"),
+            "UTC",
+        )
+        .await
+        .unwrap();
+        assert!(bmr.starts_with("No "), "{bmr}");
+        let weight = tools::trend(&f.pool, "weight", None, None, None, Some("day"), "UTC")
+            .await
+            .unwrap();
+        assert!(weight.contains("avg 79"), "{weight}");
+    }
+);

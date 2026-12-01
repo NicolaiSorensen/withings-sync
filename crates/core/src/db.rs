@@ -41,6 +41,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0005_session_renewed_at.sql",
         include_str!("../../../db-migrations/pg/0005_session_renewed_at.sql"),
     ),
+    (
+        "0006_profile_error.sql",
+        include_str!("../../../db-migrations/pg/0006_profile_error.sql"),
+    ),
 ];
 
 const SCHEMA_MIGRATION_DDL: &str = "

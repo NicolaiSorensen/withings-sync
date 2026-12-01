@@ -107,6 +107,8 @@ pub struct MeasureRow {
     pub type_name: Option<String>,
     pub value: f64,
     pub deleted: bool,
+    /// A profile-derived value from before the person's `profile_error` cutoff.
+    pub wrong_profile: bool,
 }
 
 /// Measured values for a person over a window. `person = None` means the owner. `types`
@@ -131,7 +133,7 @@ pub async fn series(
               AND ($4 OR g.deleted_at IS NULL) \
             ORDER BY g.ts DESC LIMIT $5 \
          ) \
-         SELECT v.grpid, v.person_id, v.ts, v.type_code, v.type_name, v.value::double precision AS value, v.deleted \
+         SELECT v.grpid, v.person_id, v.ts, v.type_code, v.type_name, v.value::double precision AS value, v.deleted, v.wrong_profile \
          FROM measure_value v JOIN chosen c ON c.grpid = v.grpid \
          WHERE (array_length($6::int[], 1) IS NULL OR v.type_code = ANY($6)) \
          ORDER BY v.ts DESC, v.grpid, v.type_code",
@@ -156,7 +158,8 @@ pub struct TrendRow {
     pub count: i64,
 }
 
-/// A single type aggregated per day/week/month in `tz`. Deleted groups are excluded.
+/// A single type aggregated per day/week/month in `tz`. Deleted groups and values
+/// computed under a wrong profile are excluded.
 pub async fn trend(
     pool: &PgPool,
     person: Option<i64>,
@@ -173,7 +176,7 @@ pub async fn trend(
             min(v.value)::double precision AS min, avg(v.value)::double precision AS avg, max(v.value)::double precision AS max, count(*) AS count \
          FROM measure_value v \
          WHERE v.person_id = COALESCE($2, (SELECT id FROM person WHERE is_owner ORDER BY id LIMIT 1)) \
-           AND v.type_code = $3 AND NOT v.deleted \
+           AND v.type_code = $3 AND NOT v.deleted AND NOT v.wrong_profile \
            AND ($4::timestamptz IS NULL OR v.ts >= $4) \
            AND ($5::timestamptz IS NULL OR v.ts <= $5) \
          GROUP BY bucket ORDER BY bucket",
