@@ -41,13 +41,13 @@ pub async fn record_auth_error(pool: &PgPool, account: &str, error: &str) -> sql
     Ok(())
 }
 
-/// The ingester logs in again once the session is this old; Withings grants 96 hours, so
-/// a failed re-login leaves a day to notice before the archive stops.
-pub const RELOGIN_AFTER_HOURS: i64 = 72;
-/// How long a session lasts: the `duration` the login asks for.
-pub const SESSION_HOURS: i64 = 96;
+/// The access token lasts about three hours and the ingester refreshes it before it runs
+/// out, so a last refresh older than this means the ingester has stopped refreshing.
+pub const REFRESH_OVERDUE_HOURS: i64 = 12;
+/// How long an unused refresh token stays valid, per the Withings documentation.
+pub const REFRESH_TOKEN_DAYS: i64 = 365;
 
-/// When the account's current session was minted, if it ever was.
+/// When the account's tokens were last refreshed (or seeded), if they ever were.
 pub async fn session_renewed_at(
     pool: &PgPool,
     account: &str,

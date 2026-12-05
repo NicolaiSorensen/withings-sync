@@ -1,5 +1,5 @@
-//! The session jar: the persistent sessionid plus the rotating token, as JSON. The MCP
-//! role cannot read this table (migration 0001 revokes it).
+//! The OAuth session (rolling refresh token, current access token) as JSON. The MCP role
+//! cannot read this table (migration 0001 revokes it).
 
 use serde_json::Value;
 use sqlx::{PgConnection, postgres::PgPool};
@@ -9,6 +9,18 @@ pub async fn load(pool: &PgPool, account: &str) -> sqlx::Result<Option<Value>> {
     sqlx::query_scalar("SELECT session FROM ingest_session WHERE account_id = $1")
         .bind(account)
         .fetch_optional(pool)
+        .await
+}
+
+/// The stored session, locked until the caller's transaction ends, so two ingesters that
+/// overlap (a revision switch, a manual run) cannot both spend the same refresh token.
+pub async fn load_for_update(
+    conn: &mut PgConnection,
+    account: &str,
+) -> sqlx::Result<Option<Value>> {
+    sqlx::query_scalar("SELECT session FROM ingest_session WHERE account_id = $1 FOR UPDATE")
+        .bind(account)
+        .fetch_optional(conn)
         .await
 }
 

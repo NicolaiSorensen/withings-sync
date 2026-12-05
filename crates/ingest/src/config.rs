@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use withings_client::{Credentials, Hidden};
 use withings_core::config::Secret;
 
 #[derive(Debug, thiserror::Error)]
@@ -23,6 +24,10 @@ pub struct IngestSettings {
     pub backfill_budget: i64,
     /// First start only: a path to a seed session JSON. Ignored once the DB holds one.
     pub session_from: Option<String>,
+    /// The developer application's client id and secret (`WITHINGS_CLIENT_ID`,
+    /// `WITHINGS_CLIENT_SECRET`), needed for every token refresh. `None` until both are
+    /// set; the ingester then records an auth error instead of refreshing.
+    pub credentials: Option<Credentials>,
 }
 
 fn secs(name: &'static str, default: u64) -> Result<Duration, ConfigError> {
@@ -38,6 +43,13 @@ fn secs(name: &'static str, default: u64) -> Result<Duration, ConfigError> {
     }
 }
 
+fn non_empty(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
 impl IngestSettings {
     pub fn from_env() -> Result<Self, ConfigError> {
         let dsn =
@@ -51,15 +63,25 @@ impl IngestSettings {
             })?,
             Err(_) => 500,
         };
+        let credentials = match (
+            non_empty("WITHINGS_CLIENT_ID"),
+            non_empty("WITHINGS_CLIENT_SECRET"),
+        ) {
+            (Some(client_id), Some(secret)) => Some(Credentials {
+                client_id,
+                client_secret: Hidden::new(secret),
+            }),
+            _ => None,
+        };
         Ok(Self {
             dsn: Secret::new(dsn),
             account,
-            poll_interval: secs("WITHINGS_POLL_INTERVAL", 20 * 60)?,
+            // Withings asks integrations not to poll a user more than every 10 minutes.
+            poll_interval: secs("WITHINGS_POLL_INTERVAL", 30 * 60)?,
             auth_retry: secs("WITHINGS_AUTH_RETRY", 6 * 60 * 60)?,
             backfill_budget,
-            session_from: std::env::var("WITHINGS_SESSION_FROM")
-                .ok()
-                .filter(|s| !s.is_empty()),
+            session_from: non_empty("WITHINGS_SESSION_FROM"),
+            credentials,
         })
     }
 }
