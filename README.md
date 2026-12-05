@@ -1,44 +1,48 @@
 # withings-sync
 
-A permanent local archive of Withings body-measurement data, and a read-only MCP server
-over it. Two binaries, one scratch image:
+A permanent archive of Withings body-measurement data (weight and body composition), and
+a read-only MCP server over it. Two binaries, one scratch image:
 
-- `withings-ingest` reads the Withings app's private API and writes the archive in
-  PostgreSQL. It backfills the whole history and keeps it current.
+- `withings-ingest` reads the official Withings public API (OAuth 2.0, `Measure -
+  Getmeas`) and writes the archive in PostgreSQL. It backfills the whole history and
+  keeps it current, as a daemon or, with `--once`, one round per scheduled run.
 - `withings-mcp` serves the archive to MCP clients. It holds no credential and never
   reaches Withings.
 
-Every profile on the account is archived; measurements are stored by type code, so a new
-scale model needs no code change. The ingester keeps the session (a Withings `sessionid`
-plus a short-lived token) in the `ingest_session` table, which the MCP role cannot read.
+Measurements are stored by type code, so a new scale model needs no code change. The
+ingester keeps the OAuth session (rolling refresh token, access token, userid) in the
+`ingest_session` table, which the MCP role cannot read.
 
 ## Design notes
 
 - **No `#` comments in `deploy/compose.yaml`.** Rationale lives here, not in the compose
   file, by house convention.
 - **Raw-first storage.** Every response is kept verbatim in `raw_response`; typed tables
-  (`measure`, `measure_group`, scores) are projections for the MCP to query. Nothing is
-  lost when Withings adds a field.
-- **Seed-once auth.** The owner signs in once; the `sessionid` is seeded into
-  `ingest_session`, and the ingester refreshes the short-lived token itself. It never
-  logs in and never holds the password.
+  (`measure`, `measure_group`) are projections for the MCP to query. Nothing is lost when
+  Withings adds a field. (The score and trajectory tables stay in the schema; the public
+  API's `user.metrics` scope does not fill them.)
+- **Seed-once auth.** The owner registers a Withings developer application and grants it
+  `user.metrics` once in a browser; the resulting refresh token is seeded into
+  `ingest_session` and the ingester refreshes it itself (every refresh returns a new one).
+  It never signs in and never holds the password.
 
 ## Seeding the session
 
-The ingester never does the interactive sign-in. Seed it once with the **device
-credentials** a signed-in Withings client holds — these do not expire and need no 2FA
-code, so the ingester re-authenticates itself from then on (via `auth?action=login`):
+1. Register a Withings developer application and run `deploy/azure/sign_in.py` on your
+   own PC: it asks for the client id and secret, opens the Withings consent page, catches
+   the redirect and writes `session.json`:
+   `{ "refresh_token": "...", "access_token": "...", "access_expires_at": 0,
+   "userid": 0, "client_id": "...", "client_secret": "..." }`.
+   `deploy/azure/README.md` has the exact steps.
+2. Give the ingester `WITHINGS_CLIENT_ID` and `WITHINGS_CLIENT_SECRET` permanently (every
+   refresh needs them) and point it at the file for one start with
+   `WITHINGS_SESSION_FROM=/path/to/session.json`. The tokens and userid are written to
+   `ingest_session` (the client secret is not) and the database wins from then on; remove
+   the env var and file afterwards.
 
-1. Capture a session JSON from a signed-in client's `auth?action=login` request:
-   `{ "auth_token": "...", "providertoken": "...", "device_token": "...", "uuid": "...",
-   "token": "...", "accountid": 0, "owner_userid": 0 }`. The four device credentials are
-   the persistent ones; `token` is re-minted automatically.
-2. Put it on the host and point the ingester at it for one start with
-   `WITHINGS_SESSION_FROM=/path/to/session.json`. It is written to `ingest_session` and the
-   database wins from then on; remove the env var and file afterwards.
+The access token lasts about 3 hours and the ingester refreshes it before it runs out. The
+MCP `status` tool shows when the tokens were last refreshed and any refused refresh.
 
-A session lasts 4 days and the ingester logs in again after 3. If Withings refuses the
-login, the old session keeps the sync running for its last day and the MCP `status` tool
-shows the session's age and the error, so there is time to re-seed before data stops.
+To replace a dead grant, delete the `ingest_session` row and seed again.
 
-To replace dead device credentials, delete the `ingest_session` row and seed again.
+On Azure, `deploy/azure/` does all of this next to garmin-sync; see its README.

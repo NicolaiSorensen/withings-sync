@@ -1,4 +1,4 @@
-# The Withings archive: the client that reads the Withings app's private API, the
+# The Withings archive: the client that reads the Withings public API, the
 # ingester that writes the archive, the store, and the read-only MCP server.
 #
 # The root package carries only the MCP binary, and depends on `withings-core` and

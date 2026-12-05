@@ -1,12 +1,8 @@
-# The Withings private-API client: reads the app's cgi-bin endpoints over HTTPS. No
-# database: it fetches and parses, nothing more.
-#
-# MIT, not AGPL: this client talks to a documented-by-observation private API and holds
-# no code derived from an AGPL source. (instagram-client is AGPL only because its wire
-# format work was; withings' is original.)
+# The Withings public-API client (OAuth 2.0, wbsapi.withings.net): refreshes the token
+# and reads measurements over HTTPS. No database: it fetches and parses, nothing more.
 [package]
 name = "withings-client"
-description = "Read-only client for the Withings app's private API"
+description = "Read-only client for the Withings public API"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

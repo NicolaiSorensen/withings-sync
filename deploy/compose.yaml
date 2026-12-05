@@ -55,6 +55,8 @@ services:
     environment:
       WITHINGS_DSN: postgresql://withings_ingest:${WITHINGS_INGEST_DB_PASSWORD}@homelab-postgres:5432/withings
       WITHINGS_ACCOUNT: ${WITHINGS_ACCOUNT}
+      WITHINGS_CLIENT_ID: ${WITHINGS_CLIENT_ID}
+      WITHINGS_CLIENT_SECRET: ${WITHINGS_CLIENT_SECRET}
       TZ: Europe/Warsaw
     command:
       - /usr/local/bin/withings-ingest

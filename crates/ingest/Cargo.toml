@@ -1,4 +1,4 @@
-# The ingester: the Withings private API's answers to archive rows, and the
+# The ingester: the Withings public API's answers to archive rows, and the
 # `withings-ingest` process that polls and backfills with them.
 [package]
 name = "withings-ingest"
