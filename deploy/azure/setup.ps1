@@ -122,7 +122,7 @@ foreach ($check in @(
         @('keyvault', 'show', '--name', $Vault),
         @('postgres', 'flexible-server', 'show', '--name', $Postgres))) {
     az @check --resource-group $ResourceGroup --query id -o tsv 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) { Fail "$($check[0..1] -join ' ') '$($check[-1])' is not in $ResourceGroup: deploy garmin-sync first." }
+    if ($LASTEXITCODE -ne 0) { Fail "$($check[0..1] -join ' ') '$($check[-1])' is not in ${ResourceGroup}: deploy garmin-sync first." }
 }
 $script:pgAdmin = az postgres flexible-server show --resource-group $ResourceGroup --name $Postgres --query administratorLogin -o tsv
 if (-not (Test-Secret 'pg-admin-password')) { Fail "the server admin password (pg-admin-password) is not in $Vault." }

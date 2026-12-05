@@ -342,3 +342,40 @@ db_test!(a_seed_file_is_stored_without_its_client_secret, |f| {
     assert!(!row.to_string().contains("hush"), "{row}");
     assert!(!row.to_string().contains("client"), "{row}");
 });
+
+db_test!(a_new_seed_replaces_only_a_dead_session, |f| {
+    let dir = std::env::temp_dir().join(format!("withings-reseed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("session.json");
+    std::fs::write(&path, r#"{"refresh_token": "r-new", "userid": 7}"#).unwrap();
+    let mut conn = f.pool.acquire().await.unwrap();
+    withings_core::store::session::save(&mut conn, "owner", &json!(live_session()))
+        .await
+        .unwrap();
+    drop(conn);
+
+    // A working session wins over a seed left mounted.
+    let s = runner::load_session(&f.pool, "owner", path.to_str())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(s.refresh_token, "r0");
+
+    // A dead one is replaced.
+    withings_core::store::sync::record_auth_error(&f.pool, "owner", "refused")
+        .await
+        .unwrap();
+    let s = runner::load_session(&f.pool, "owner", path.to_str())
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(s.refresh_token, "r-new");
+    assert_eq!(
+        stored(&f.pool)
+            .await
+            .get("refresh_token")
+            .and_then(Value::as_str),
+        Some("r-new")
+    );
+});

@@ -260,8 +260,13 @@ impl<S: Source> Runner<S> {
     }
 }
 
-/// Load the session from the DB, or seed it from a file on first start. `None` means no
-/// session is available and the caller must wait for the owner to seed one.
+/// Load the session from the DB, or seed it from a file. `None` means no session is
+/// available and the caller must wait for the owner to seed one.
+///
+/// The database wins over the seed file, so a seed left mounted cannot roll back a working
+/// session to its spent refresh token. The one exception is a session already known to be
+/// dead (an auth error is recorded): a seed with a different refresh token then replaces it,
+/// so signing in again needs no manual clean-up.
 ///
 /// The seed is stored as the parsed [`Session`], not verbatim, so the client id and secret
 /// the sign-in script also writes into the file never reach the database.
@@ -270,32 +275,40 @@ pub async fn load_session(
     account: &str,
     seed_path: Option<&str>,
 ) -> Result<Option<Session>, RunError> {
-    if let Some(value) = session_store::load(pool, account).await? {
-        return Ok(Some(serde_json::from_value(value).map_err(|e| {
-            RunError::Client(format!("stored session is malformed: {e}"))
-        })?));
+    let stored = match session_store::load(pool, account).await? {
+        Some(value) => Some(serde_json::from_value::<Session>(value).map_err(|_| {
+            RunError::Client("the stored session is not an OAuth session; seed again".to_owned())
+        })?),
+        None => None,
+    };
+    let Some(path) = seed_path else {
+        return Ok(stored);
+    };
+    if let Some(current) = &stored
+        && sync::auth_error(pool, account).await?.is_none()
+    {
+        return Ok(Some(current.clone()));
     }
-    if let Some(path) = seed_path {
-        // serde's messages can quote a value, so the reasons are fixed strings.
-        let seed = std::fs::read_to_string(path)
-            .map_err(|e| format!("unreadable: {}", e.kind()))
-            .and_then(|text| {
-                serde_json::from_str::<Value>(&text).map_err(|_| "not JSON".to_owned())
-            })
-            .and_then(|v| {
-                serde_json::from_value::<Session>(v)
-                    .map_err(|_| "not a session: it needs a string refresh_token".to_owned())
-            });
-        match seed {
-            Ok(seed) => {
-                let mut conn = pool.acquire().await?;
-                session_store::save(&mut conn, account, &json!(seed)).await?;
-                tracing::info!("seeded the session from {path}");
-                return Ok(Some(seed));
-            }
-            // The reason only: never the file's content.
-            Err(reason) => tracing::warn!(path, %reason, "the seed file was not accepted"),
+    // serde's messages can quote a value, so the reasons are fixed strings.
+    let seed = std::fs::read_to_string(path)
+        .map_err(|e| format!("unreadable: {}", e.kind()))
+        .and_then(|text| serde_json::from_str::<Value>(&text).map_err(|_| "not JSON".to_owned()))
+        .and_then(|v| {
+            serde_json::from_value::<Session>(v)
+                .map_err(|_| "not a session: it needs a string refresh_token".to_owned())
+        });
+    match seed {
+        Ok(seed) if stored.as_ref().map(|s| &s.refresh_token) != Some(&seed.refresh_token) => {
+            let mut conn = pool.acquire().await?;
+            session_store::save(&mut conn, account, &json!(seed)).await?;
+            tracing::info!("seeded the session from {path}");
+            Ok(Some(seed))
+        }
+        Ok(_) => Ok(stored),
+        // The reason only: never the file's content.
+        Err(reason) => {
+            tracing::warn!(path, %reason, "the seed file was not accepted");
+            Ok(stored)
         }
     }
-    Ok(None)
 }

@@ -77,6 +77,17 @@ pub async fn auth_status(pool: &PgPool) -> sqlx::Result<Vec<AuthRow>> {
     .await
 }
 
+/// The recorded auth error for an account, if there is one.
+pub async fn auth_error(pool: &PgPool, account: &str) -> sqlx::Result<Option<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT last_auth_error FROM account WHERE id = $1")
+            .bind(account)
+            .fetch_optional(pool)
+            .await?
+            .flatten(),
+    )
+}
+
 pub async fn clear_auth_error(pool: &PgPool, account: &str) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE account SET last_auth_error = NULL, last_auth_error_at = NULL, updated_at = now() \
