@@ -21,8 +21,8 @@ Nothing secret is printed. Your Withings password is typed into Withings' own pa
 
 If your developer application's callback URL is not http://localhost:8765/callback, pass
 the one you registered: `--redirect-uri <url>`. For a URL that is not on this PC (for
-example the withings-mcp address + `/callback`), the browser lands on a page that does not
-answer; copy the whole address from the address bar into the dialog that asks for it,
+example the withings-mcp address + `/callback`), the browser lands on a page that asks
+you to copy the whole address from the address bar into the dialog that asks for it,
 within 30 seconds.
 
 The refresh token rolls on every refresh: once the ingester has used it, this file's

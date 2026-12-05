@@ -133,7 +133,7 @@ py deploy\azure\sign_in.py
 
 If you registered the `https://withings-mcp…/callback` address instead, run
 `py deploy\azure\sign_in.py --redirect-uri https://withings-mcp.happywater-a14555f1.swedencentral.azurecontainerapps.io/callback`.
-After Allow, the browser lands on a page that says "unauthorized"; copy the **whole
+After Allow, the browser lands on a page that asks for exactly this: copy the **whole
 address** from the address bar into the dialog that asks for it, within 30 seconds (the
 code expires fast; just run the script again if it does).
 
@@ -141,15 +141,23 @@ code expires fast; just run the script again if it does).
 
 ```powershell
 .\deploy\azure\setup.ps1 -SeedFile .\session.json
-Remove-Item .\session.json
 ```
 
 This writes `withings-client-id` and `withings-client-secret` (kept), writes the tokens as
 `withings-session-seed`, runs `withings-ingest` once with that secret mounted as
 `/seed/session.json` (it copies the tokens into `ingest_session`; the database wins from
 then on), then deploys again without the mount and deletes and purges the seed secret.
-Success is the line `the seeded run ended 'Succeeded'`; the first run also backfills your
-whole history. From then on the job runs every 30 minutes.
+Success is the line `the seeded run ended 'Succeeded'` (and exit code 0); the first run
+also backfills your whole history. From then on the job runs every 30 minutes. **Only
+then** delete the file:
+
+```powershell
+Remove-Item .\session.json
+```
+
+If the run did not succeed, setup prints the log command and exits with code 2. If the log
+says Withings refused the refresh token, sign in again (step 2); otherwise run the same
+`-SeedFile` command again with the same file.
 
 To check later:
 

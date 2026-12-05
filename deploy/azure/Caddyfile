@@ -16,6 +16,13 @@
 		reverse_proxy 127.0.0.1:8000
 	}
 
+	# The fallback OAuth callback (deploy/azure/README.md): the sign-in script reads the
+	# code from the address the owner copies; nothing here receives or keeps it.
+	handle /callback {
+		header Cache-Control "no-store"
+		respond "Withings sign-in: copy this page's full address from the address bar into the sign-in dialog." 200
+	}
+
 	@authorized header Authorization "Bearer {$WITHINGS_MCP_TOKEN}"
 	handle @authorized {
 		reverse_proxy 127.0.0.1:8000 {

@@ -219,7 +219,8 @@ else {
     if ($status -ne 'Succeeded') {
         Write-Host "The seeded run did not complete. Its log (Log Analytics can lag a few minutes):" -ForegroundColor Yellow
         Write-Host "  az containerapp job logs show -n $ingestJob -g $ResourceGroup --execution $run --container ingest" -ForegroundColor Yellow
-        Write-Host "'no session' means the seed was not accepted; 'refused the refresh token' means Withings refused it: run sign_in.py again." -ForegroundColor Yellow
+        Write-Host "'refused the refresh token' means Withings refused it: run sign_in.py again. Otherwise run the same -SeedFile command again; keep session.json until a run succeeds." -ForegroundColor Yellow
+        $script:seedFailed = $true
     }
 }
 
@@ -228,3 +229,4 @@ Say "MCP address : $($apps.mcpUrl.value)"
 Say 'MCP header  : Authorization: Bearer <token>'
 Say "MCP token   : az keyvault secret show --vault-name $Vault --name $($apps.mcpTokenSecret.value) --query value -o tsv"
 if (-not $clientCredentials) { Say 'Not signed in yet: withings-ingest waits for the seed (README.md, "One-time sign-in").' }
+if ($script:seedFailed) { exit 2 }
