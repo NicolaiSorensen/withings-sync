@@ -194,7 +194,16 @@ if ($status -ne 'Succeeded') { Fail "the provision job ended '$status': az conta
 $apps = Deploy-Stage 'apps' ($common + @{ writeDsns = 'false'; seedSession = $Seed.IsPresent.ToString().ToLower() })
 $ingestJob = $apps.ingestJob.value
 
-if ($Seed) {
+if (-not $Seed) {
+    # withings-mcp refuses to serve a database without the schema, which only the ingester
+    # applies; one run applies it at once instead of at the next scheduled one. Before the
+    # sign-in that run ends 'Failed' ("no session"), which is expected.
+    Say 'Running withings-ingest once (applies the schema) ...'
+    $run = (Az-Json containerapp job start --name $ingestJob --resource-group $ResourceGroup).name
+    $status = Wait-Execution $ingestJob $run
+    Say "  ended '$status'$(if (-not $clientCredentials) { ' (expected before the sign-in)' })"
+}
+else {
     Say 'Running withings-ingest once with the seed mounted ...'
     $run = (Az-Json containerapp job start --name $ingestJob --resource-group $ResourceGroup).name
     $status = Wait-Execution $ingestJob $run
