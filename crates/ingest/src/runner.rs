@@ -125,6 +125,9 @@ impl<S: Source> Runner<S> {
                 session_store::save(&mut tx, &self.account, &json!(fresh)).await?;
                 tx.commit().await?;
                 self.session = fresh;
+                // The grant works: a recorded auth error ("no session seeded", a refused
+                // refresh) no longer describes it, and must not let a stale seed replace it.
+                sync::clear_auth_error(&self.pool, &self.account).await?;
                 tracing::info!("tokens refreshed; new session saved");
                 Ok(())
             }

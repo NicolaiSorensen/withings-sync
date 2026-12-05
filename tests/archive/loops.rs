@@ -379,3 +379,53 @@ db_test!(a_new_seed_replaces_only_a_dead_session, |f| {
         Some("r-new")
     );
 });
+
+db_test!(
+    a_refresh_clears_the_auth_error_so_a_stale_seed_is_ignored,
+    |f| {
+        // Before the sign-in every run records "no session seeded"; the seeded run then
+        // refreshes. A pass failing after that refresh must not leave the error behind, or
+        // re-mounting the (now spent) seed would replace the live tokens.
+        withings_core::store::sync::record_auth_error(&f.pool, "owner", "no session seeded")
+            .await
+            .unwrap();
+        let mut conn = f.pool.acquire().await.unwrap();
+        withings_core::store::session::save(&mut conn, "owner", &json!(expired_session()))
+            .await
+            .unwrap();
+        drop(conn);
+        let fake = Fake {
+            refuse_access: Some("a1"),
+            ..Default::default()
+        };
+        let mut runner = Runner::new(
+            f.pool.clone(),
+            "owner".into(),
+            500,
+            fake,
+            creds(),
+            expired_session(),
+        );
+        // Refreshes (r1/a1), then a1 is refused, refreshes again (r2/a2) and succeeds.
+        runner.pass().await.unwrap();
+        assert!(
+            withings_core::store::sync::auth_error(&f.pool, "owner")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let dir = std::env::temp_dir().join(format!("withings-stale-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("session.json");
+        std::fs::write(&path, r#"{"refresh_token": "r0", "userid": 7}"#).unwrap();
+        let s = runner::load_session(&f.pool, "owner", path.to_str())
+            .await
+            .unwrap()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            s.refresh_token, "r2",
+            "the live session wins over the spent seed"
+        );
+    }
+);
