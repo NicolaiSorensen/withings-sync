@@ -189,14 +189,15 @@ answers verbatim in `raw_response`.
 
 ## Cost
 
-The added monthly cost is about **0 to 1 USD** at list prices:
+About **0.5 to 2 USD a month** added, at list prices (garmin's always-on ingester most likely
+uses up the subscription's monthly Container Apps free grant, so none of it is assumed):
 
 | | USD / month |
 | --- | --- |
 | `withings` database on the existing server | 0 (same server, same storage) |
-| Registry, Key Vault, Log Analytics, environment | 0 (shared; a few cents of Key Vault operations and log volume) |
-| `withings-ingest`, 0.25 vCPU + 0.5 GiB, about 30 s every 30 min | about 0.30 (inside the monthly free grant if any is left) |
-| `withings-mcp`, scales to zero | under 1, only while the bot uses it |
+| Registry, Key Vault, Log Analytics, environment | 0 (shared; cents of Key Vault operations and log volume) |
+| `withings-ingest`: 0.25 vCPU + 0.5 GiB, about 35-60 s per run, 1440 runs | about 0.40 to 0.70 |
+| `withings-mcp`: 0.5 vCPU + 1 GiB (two containers) while awake, about 6 min per bot session | about 0.005 per session; 0.50 at 100 sessions |
 
 The image builds (`az acr build`) cost a few cents of registry task time each.
 
