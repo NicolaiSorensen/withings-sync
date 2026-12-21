@@ -147,12 +147,12 @@ if ($session) {
     Set-Secret 'withings-client-id' $session.client_id
     Set-Secret 'withings-client-secret' $session.client_secret
     # The seed carries the tokens only; the client secret stays in its own secret.
-    $seed = [ordered]@{ refresh_token = $session.refresh_token }
+    $seedTokens = [ordered]@{ refresh_token = $session.refresh_token }
     foreach ($field in 'access_token', 'access_expires_at', 'userid') {
-        if ($null -ne $session.$field) { $seed[$field] = $session.$field }
+        if ($null -ne $session.$field) { $seedTokens[$field] = $session.$field }
     }
-    Set-Secret 'withings-session-seed' ($seed | ConvertTo-Json -Compress)
-    $session = $null; $seed = $null
+    Set-Secret 'withings-session-seed' ($seedTokens | ConvertTo-Json -Compress)
+    $session = $null; $seedTokens = $null
     Say '  wrote withings-client-id, withings-client-secret and withings-session-seed'
 }
 $clientCredentials = (Test-Secret 'withings-client-id') -and (Test-Secret 'withings-client-secret')
