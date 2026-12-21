@@ -16,15 +16,28 @@ fn defaults_and_a_missing_dsn() {
         std::env::remove_var("WITHINGS_AUTH_RETRY");
         std::env::remove_var("WITHINGS_BACKFILL_BUDGET");
         std::env::remove_var("WITHINGS_SESSION_FROM");
+        std::env::remove_var("WITHINGS_CLIENT_ID");
+        std::env::set_var("WITHINGS_CLIENT_SECRET", "hush-hush-sierra");
     }
     let s = IngestSettings::from_env().unwrap();
     assert_eq!(s.account, "owner");
-    assert_eq!(s.poll_interval, Duration::from_secs(20 * 60));
+    assert_eq!(s.poll_interval, Duration::from_secs(30 * 60));
     assert_eq!(s.auth_retry, Duration::from_secs(6 * 60 * 60));
     assert_eq!(s.backfill_budget, 500);
     assert_eq!(s.session_from, None);
     // The DSN is a Secret; its Debug must not print the password.
     assert!(!format!("{:?}", s.dsn).contains("p@h"));
+    // Half a pair of client credentials is none.
+    assert!(s.credentials.is_none());
+
+    unsafe {
+        std::env::set_var("WITHINGS_CLIENT_ID", "client-alpha");
+    }
+    let s = IngestSettings::from_env().unwrap();
+    let creds = s.credentials.expect("both set");
+    assert_eq!(creds.client_id, "client-alpha");
+    assert_eq!(creds.client_secret.expose(), "hush-hush-sierra");
+    assert!(!format!("{creds:?}").contains("hush"));
 
     unsafe {
         std::env::remove_var("WITHINGS_DSN");

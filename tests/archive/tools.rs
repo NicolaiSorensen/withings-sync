@@ -223,18 +223,18 @@ db_test!(
     |f| {
         sqlx::query(
         "INSERT INTO account (id, session_renewed_at, last_auth_error, last_auth_error_at, updated_at) \
-         VALUES ('owner', now() - interval '80 hours', 'session rejected (status 100)', now(), now())",
+         VALUES ('owner', now() - interval '80 hours', 'refresh token rejected (status 503)', now(), now())",
     )
     .execute(&f.pool)
     .await
     .unwrap();
         let out = tools::status(&f.pool).await.unwrap();
         assert!(
-            out.contains("SYNC STOPPED for owner: session rejected (status 100)"),
+            out.contains("SYNC STOPPED for owner: refresh token rejected (status 503)"),
             "{out}"
         );
         assert!(out.contains("(80 h ago)"), "{out}");
-        assert!(out.contains("re-login is overdue"), "{out}");
+        assert!(out.contains("refresh is overdue"), "{out}");
     }
 );
 

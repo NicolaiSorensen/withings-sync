@@ -31,11 +31,16 @@ as `X.Y.Z` and `latest`. The live stack follows the version tags through wud. `c
 
 - `.env` files committed to this repo carry variable **names with empty values**.
 - The DSN is a `Secret` (`crates/core/src/config.rs`) whose `Debug` is redacted.
+- The ingester uses the **official Withings public API** (OAuth 2.0,
+  `wbsapi.withings.net`, scope `user.metrics`). Never the Withings app's private API,
+  the app itself, its APK, or captured traffic.
 - The session lives in `ingest_session`, which migration 0001 revokes from the MCP role.
-  It holds the persistent device credentials (`auth_token`, `providertoken`,
-  `device_token`, `uuid`) the ingester re-authenticates with via `auth?action=login` —
-  no 2FA code or user interaction needed — plus the current session token. The private
-  API authenticates each call with that token in a `Session-Id` header.
+  It holds the rolling OAuth refresh token, the current access token (about 3 hours)
+  and the granting userid. Each refresh returns a new refresh token, so the row is the
+  only live copy; it is saved before the new access token is used.
+- The developer application's client id and secret come from the environment
+  (`WITHINGS_CLIENT_ID`, `WITHINGS_CLIENT_SECRET`; Key Vault on Azure) and are never
+  written to the database.
 - Never commit a captured payload. Fixtures are synthetic: call-sign words for names
   and text, `example.com` for URLs, made-up ids and plausible fake values.
 
@@ -46,11 +51,13 @@ as `X.Y.Z` and `latest`. The live stack follows the version tags through wud. `c
   The root package carrying `src/bin/withings-mcp.rs` depends on `withings-core` and
   `withings-mcp-server` only, and `tests/archive/isolation.rs` keeps the manifests honest.
 - **All SQL lives in `crates/core/src/store/`.** Nothing else writes a query.
-- **Read-only toward Withings.** The client names read calls only (plus session refresh);
-  no writes, no account updates, no push-token registration, ever.
-- **The client never does the interactive sign-in** (email shortcode + 2FA): it re-auths
-  silently from the stored device credentials. A rejected session is recorded and retried after
-  `WITHINGS_AUTH_RETRY`; a fresh session comes from a human in a real browser/app.
+- **Read-only toward Withings.** The client names `measure?action=getmeas` and the token
+  refresh only; no writes, no notification subscriptions, ever.
+- **The client never does the interactive sign-in.** The owner grants access once in a
+  browser (`deploy/azure/sign_in.py`); the ingester only refreshes. A refused refresh
+  token is recorded and retried after `WITHINGS_AUTH_RETRY`; a new grant comes from the
+  owner.
 - Migrations are forward-only and never edited once applied.
-- **Every profile is archived.** Unassigned weigh-ins are kept with a null person; tools
-  default to the owner's profile.
+- **The granting user is archived.** The public API answers for the user who granted the
+  token, so that profile is the owner; tools default to it. Other profiles on the
+  account, and unassigned weigh-ins, are not reachable through it.

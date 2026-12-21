@@ -7,7 +7,7 @@ use withings_core::store::ecg::EcgRow;
 use withings_core::store::measures::{MeasureRow, TrendRow};
 use withings_core::store::people::PersonRow;
 use withings_core::store::sql::SqlResult;
-use withings_core::store::sync::{AuthRow, RELOGIN_AFTER_HOURS, SESSION_HOURS, StatusRow};
+use withings_core::store::sync::{AuthRow, REFRESH_OVERDUE_HOURS, REFRESH_TOKEN_DAYS, StatusRow};
 
 fn type_label(code: i32, name: Option<&str>) -> String {
     match name {
@@ -37,7 +37,7 @@ pub fn status(
     for a in auth {
         if let (Some(err), Some(at)) = (&a.last_auth_error, a.last_auth_error_at) {
             out.push_str(&format!(
-                "  SYNC STOPPED for {}: {err} (last tried {}); a fresh seed is needed\n",
+                "  SYNC STOPPED for {}: {err} (last tried {}); the owner must sign in again and re-seed\n",
                 a.id,
                 at.to_rfc3339()
             ));
@@ -46,19 +46,19 @@ pub fn status(
             Some(at) => {
                 let age = (now - at).num_hours();
                 out.push_str(&format!(
-                    "  session {}: renewed {} ({age} h ago), expires {}\n",
+                    "  session {}: tokens refreshed {} ({age} h ago); the refresh token lapses unused after {}\n",
                     a.id,
                     at.to_rfc3339(),
-                    (at + Duration::hours(SESSION_HOURS)).to_rfc3339()
+                    (at + Duration::days(REFRESH_TOKEN_DAYS)).to_rfc3339()
                 ));
-                if age > RELOGIN_AFTER_HOURS {
+                if age > REFRESH_OVERDUE_HOURS {
                     out.push_str(
-                        "  WARNING: the re-login is overdue, so Withings is refusing it; \
-                         the sync stops when the session expires unless it is re-seeded\n",
+                        "  WARNING: the token refresh is overdue (it is due every 3 h); \
+                         check the ingester's log\n",
                     );
                 }
             }
-            None => out.push_str(&format!("  session {}: never renewed\n", a.id)),
+            None => out.push_str(&format!("  session {}: never refreshed\n", a.id)),
         }
     }
     if loops.is_empty() {
